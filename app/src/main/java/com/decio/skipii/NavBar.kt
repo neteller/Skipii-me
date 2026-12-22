@@ -101,8 +101,12 @@ import kotlin.math.sin
 internal val NavHeight = 62.dp
 internal val NavWidth = 328.dp
 // 0.5.50: five tabs (Shorts); the active pill keeps about the width it had among four, so
-// "Subscriptions" still fits. With Shorts turned off ([ShortsSetting]) it's four tabs again.
-private fun selectedTabWeight(tabs: Int) = if (tabs > 4) 3.5f else 2.2f
+// "Subscriptions" still fits. With Downloads beside Subscriptions there can be six tabs.
+private fun selectedTabWeight(tabs: Int) = when {
+    tabs > 5 -> 3.2f
+    tabs > 4 -> 3.5f
+    else -> 2.2f
+}
 /** Room kept on each side of the selected tab's icon + label before it switches to the short label. */
 private val TabLabelMargin = 8.dp
 // The open player's bar is compact (Derek, 2026-10-19: play pill ~60% of its first 161 dp,
@@ -315,6 +319,8 @@ internal fun NavPill(
                     },
             ) {
                 // ── Tabs ── (kept at the full width, centred, while the bar narrows under them)
+                val shown = Tab.entries.filter { it != Tab.Shorts || ShortsSetting.enabled }
+                val tabGap = if (shown.size > 5) 2.dp else BarGap
                 Row(
                     Modifier
                         .fillMaxSize()
@@ -325,16 +331,15 @@ internal fun NavPill(
                         }
                         .padding(BarPadding)
                         .onSizeChanged { tabsWidth = it.width },
-                    horizontalArrangement = Arrangement.spacedBy(BarGap),
+                    horizontalArrangement = Arrangement.spacedBy(tabGap),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val shown = Tab.entries.filter { it != Tab.Shorts || ShortsSetting.enabled }
                     // The selected tab's label in full when it fits its pill (at its settled width), else its
                     // short form (GitHub #39 / #70: "Subscriptions" filled or clipped its pill, worse with big fonts).
                     val labelStyle = LocalTextStyle.current.merge(TextStyle(fontWeight = FontWeight.Bold, fontSize = 14.sp))
                     val selectedPillPx = run {
                         val w = selectedTabWeight(shown.size)
-                        (tabsWidth - with(density) { BarGap.toPx() } * (shown.size - 1)) * w / (w + shown.size - 1)
+                        (tabsWidth - with(density) { tabGap.toPx() } * (shown.size - 1)) * w / (w + shown.size - 1)
                     }
                     fun labelFor(t: Tab): String {
                         val full = t.label

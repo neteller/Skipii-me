@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -262,9 +263,20 @@ private enum class DownloadFilter(val labelRes: Int) { All(R.string.dl_filter_al
  * swipe one left to delete it (Undo), tap a ready one to play it from the phone, a failed one to try again.
  */
 @Composable
-fun DownloadsScreen(contentPadding: PaddingValues, onBack: () -> Unit, onOpen: (VideoItem) -> Unit, onSettings: () -> Unit, player: PlayerState) {
+fun DownloadsScreen(
+    contentPadding: PaddingValues,
+    onBack: (() -> Unit)?,
+    onOpen: (VideoItem) -> Unit,
+    onSettings: () -> Unit,
+    player: PlayerState,
+    scrollToTop: Int = 0,
+) {
     val c = MaterialTheme.colorScheme
     var filter by rememberSaveable { mutableStateOf(DownloadFilter.All) }
+    val listState = rememberLazyListState()
+    LaunchedEffect(scrollToTop) {
+        if (scrollToTop > 0) listState.animateScrollToItem(0)
+    }
     val all = Downloads.entries.values.sortedByDescending { it.addedAt }
     val shown = all.filter {
         when (filter) {
@@ -276,23 +288,29 @@ fun DownloadsScreen(contentPadding: PaddingValues, onBack: () -> Unit, onOpen: (
     }
     Box(Modifier.fillMaxSize().background(c.surface)) {
         CollapsingHeaderLayout(
-            resetKey = filter,
+            resetKey = filter to scrollToTop,
             header = {
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CircleAction(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.ui_back), onBack)
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        stringResource(R.string.dl_title), fontFamily = RoundedHeavy, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, letterSpacing = (-0.8).sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                    )
-                    CircleAction(Icons.Rounded.Tune, stringResource(R.string.dl_settings), onSettings)
+                if (onBack == null) {
+                    ScreenHeader(title = stringResource(R.string.dl_title)) {
+                        CircleAction(Icons.Rounded.Tune, stringResource(R.string.dl_settings), onSettings)
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircleAction(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.ui_back), onBack)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            stringResource(R.string.dl_title), fontFamily = RoundedHeavy, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, letterSpacing = (-0.8).sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        )
+                        CircleAction(Icons.Rounded.Tune, stringResource(R.string.dl_settings), onSettings)
+                    }
                 }
             },
         ) { top ->
-            LazyColumn(contentPadding = contentPadding.withTop(top)) {
+            LazyColumn(state = listState, contentPadding = contentPadding.withTop(top)) {
                 if (all.isEmpty()) {
                     item(key = "empty") {
                         EmptyState(
