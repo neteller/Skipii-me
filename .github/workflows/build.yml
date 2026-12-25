@@ -16,9 +16,10 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
         with:
+          gradle-version: '8.11.1'
           validate-wrappers: false
-      - name: Assemble debug and release
-        run: ./gradlew assembleDebug assembleRelease --console=plain
+      - name: Assemble release
+        run: gradle assembleRelease --console=plain
       - uses: actions/upload-artifact@v4
         with:
           name: skipii-apks
