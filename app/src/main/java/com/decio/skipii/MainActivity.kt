@@ -79,10 +79,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.SlowMotionVideo
 import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SlowMotionVideo
@@ -249,6 +251,7 @@ enum class Tab(
 ) {
     Home(R.string.app_tab_home, Icons.Outlined.Home, Icons.Rounded.Home),
     Subscriptions(R.string.app_tab_subscriptions, Icons.Outlined.Subscriptions, Icons.Rounded.Subscriptions, R.string.app_tab_subscriptions_short),
+    Downloads(R.string.dl_title, Icons.Outlined.Download, Icons.Rounded.Download),
     Shorts(R.string.app_tab_shorts, Icons.Outlined.SlowMotionVideo, Icons.Rounded.SlowMotionVideo),
     Search(R.string.app_tab_search, Icons.Rounded.Search, Icons.Rounded.Search),
     Library(R.string.app_tab_library, Icons.Outlined.VideoLibrary, Icons.Rounded.VideoLibrary);
@@ -295,7 +298,7 @@ fun SkipiiApp() {
     // Kept after closing so the page can slide out with its content.
     var channelState by remember { mutableStateOf(openChannel?.let { ChannelState(it, scope) }) }
     val playlistFeed = remember(openPlaylist?.id) { openPlaylist?.let { lib.playlistFeed(it.id) } }
-    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    var tab by rememberSaveable { mutableStateOf(Tab.Subscriptions) }
     // Shorts: its own feed and players; ‹ (and Back) return to the tab it was opened from.
     // One per process (SkipiiApplication), so its bank keeps filling with no window open.
     val shorts = (LocalContext.current.applicationContext as SkipiiApplication).shorts
@@ -308,7 +311,7 @@ fun SkipiiApp() {
     // A TV (Tv.kt): the remote drives everything, and the open player is always TvPlayer, across the screen.
     val tv = windowLayout.tv
     DisposableEffect(shorts) { onDispose { if (!host.isChangingConfigurations) shorts.leave() } }
-    var shortsFrom by rememberSaveable { mutableStateOf(Tab.Home) }
+    var shortsFrom by rememberSaveable { mutableStateOf(Tab.Subscriptions) }
     // A short tapped on a channel page plays in Shorts among that channel's shorts; ‹ / Back return to
     // that page. [shortsListOnTab]: it was opened from Shorts itself (the channel page over a short).
     var shortsBackTo by rememberSaveable { mutableStateOf<String?>(null) }
@@ -350,15 +353,13 @@ fun SkipiiApp() {
         tab = Tab.Search
         search.focusField++
     }
-    // Downloads on top, from anywhere: whatever page sat over the tabs closes (Downloads is drawn under the
-    // playlist / channel / history pages, so it would open hidden behind them).
+    // Downloads tab, from anywhere: close any page sitting over the tabs and switch to Tab.Downloads.
     fun showDownloads() {
         settingsOpen = false
         settingsStart = null
         player.expanded = false
-        openPlaylist = null; openHistory = false; openChannel = null
-        if (tab == Tab.Shorts) tab = shortsFrom
-        openDownloads = true
+        openPlaylist = null; openHistory = false; openDownloads = false; openChannel = null
+        tab = Tab.Downloads
     }
     LaunchedEffect(OpenDownloads.requested) {
         if (!OpenDownloads.requested) return@LaunchedEffect
@@ -591,7 +592,7 @@ fun SkipiiApp() {
         else if (tvPlayerWasOpen) { tvPlayerWasOpen = false; TvFocusMemory.opener?.focusWhenReady() }
     }
     BackHandler(enabled = player.expanded) { player.expanded = false }
-    BackHandler(enabled = !player.expanded && tab != Tab.Home && openPlaylist == null && !openHistory && !openDownloads) { if (tab == Tab.Shorts) leaveShorts() else tab = Tab.Home }
+    BackHandler(enabled = !player.expanded && tab != Tab.Subscriptions && openPlaylist == null && !openHistory && !openDownloads) { if (tab == Tab.Shorts) leaveShorts() else tab = Tab.Subscriptions }
     BackHandler(enabled = !player.expanded && openHistory) { openHistory = false }
     BackHandler(enabled = !player.expanded && openDownloads && openPlaylist == null) { openDownloads = false }
     BackHandler(enabled = !player.expanded && openPlaylist != null) { openPlaylist = null }
@@ -695,8 +696,8 @@ fun SkipiiApp() {
             windowLayout.foldX != null -> PlayerLayout.Book(with(density) { windowLayout.foldX.toDp() })
             // A tablet held upright (#61, Derek picked A "Stacked" in docs/design/tablet-portrait-player.html): beside
             // More videos the video was squeezed to a third of the screen, so it goes across and the panes sit under it.
-            maxHeight > maxWidth -> PlayerLayout.Stacked(moreWidth = ((maxWidth - RailWidth - railStart) * 0.42f).coerceIn(240.dp, 400.dp))
-            else -> PlayerLayout.Tablet(moreWidth = ((maxWidth - RailWidth - railStart) * 0.38f).coerceIn(300.dp, 460.dp))
+            maxHeight > maxWidth -> PlayerLayout.Stacked(moreWidth = 0.dp)
+            else -> PlayerLayout.Tablet(moreWidth = 0.dp)
         }
         // The player sits right of the rail on a tablet (the rail stays to leave by); elsewhere it takes the screen.
         val playerStart = if (playerLayout is PlayerLayout.Tablet || playerLayout is PlayerLayout.Stacked) RailWidth + railStart else 0.dp
@@ -803,6 +804,14 @@ fun SkipiiApp() {
                     onSignIn = signIn, onAccount = { settingsOpen = true },
                     scrollToTop = scrollToTop[Tab.Subscriptions] ?: 0,
                     onOpenShorts = ::openShorts,
+                )
+                Tab.Downloads -> DownloadsScreen(
+                    contentPadding,
+                    onBack = null,
+                    onOpen = player::open,
+                    onSettings = { settingsStart = SettingsPage.Downloads; settingsOpen = true },
+                    player = player,
+                    scrollToTop = scrollToTop[Tab.Downloads] ?: 0,
                 )
                 Tab.Shorts -> ShortsScreen(
                     shorts, { shortsMorph.value }, overlayBottom = stackBottom + GlassHeight + 16.dp,

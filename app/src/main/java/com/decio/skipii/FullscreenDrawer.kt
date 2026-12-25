@@ -72,22 +72,13 @@ private enum class DrawerTab { Queue, More, Channel }
 @Composable
 fun FullscreenDrawer(state: PlayerState, onDrag: (Float) -> Unit, onDragEnd: (Float) -> Unit, onPicked: () -> Unit, modifier: Modifier = Modifier) {
     val view = LocalView.current
-    val related = state.details?.related.orEmpty().filterNot(Dismissed::hides)
-    val channel = state.current?.channel.orEmpty()
-    val fromChannel = related.filter { channel.isNotBlank() && it.channel == channel }
     val tabs = buildList {
         if (state.queue.isNotEmpty()) add(DrawerTab.Queue)
-        add(DrawerTab.More)
-        if (fromChannel.isNotEmpty() && fromChannel.size < related.size) add(DrawerTab.Channel)
     }
-    // The tab itself, not its place: queuing the first video adds Queue in front and mustn't switch tabs.
-    var picked by rememberSaveable(state.current?.id) { mutableStateOf<DrawerTab?>(tabs.first()) }
-    val current = picked?.takeIf { it in tabs } ?: tabs.first()
-    val videos = when (current) {
-        DrawerTab.Queue -> state.queue
-        DrawerTab.More -> related
-        DrawerTab.Channel -> fromChannel
-    }
+    if (tabs.isEmpty()) return
+    // The tab itself, not its place.
+    val current = DrawerTab.Queue
+    val videos = state.queue
     Column(
         modifier
             .fillMaxWidth()
@@ -101,21 +92,15 @@ fun FullscreenDrawer(state: PlayerState, onDrag: (Float) -> Unit, onDragEnd: (Fl
             Box(Modifier.size(width = 36.dp, height = 4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.45f)))
         }
         DrawerTabs(
-            labels = tabs.map {
-                when (it) {
-                    DrawerTab.Queue -> listOf(stringResource(R.string.video_drawer_queue), state.queue.size.toString()).joinDots()
-                    DrawerTab.More -> stringResource(R.string.player_more_videos)
-                    DrawerTab.Channel -> stringResource(R.string.player_more_from, channel)
-                }
-            },
-            selected = tabs.indexOf(current),
-            onPick = { picked = tabs[it] },
+            labels = listOf(listOf(stringResource(R.string.video_drawer_queue), state.queue.size.toString()).joinDots()),
+            selected = 0,
+            onPick = {},
         )
         Spacer(Modifier.height(10.dp))
         if (videos.isEmpty()) {
             Box(Modifier.fillMaxWidth().height(120.dp), Alignment.Center) {
                 Text(
-                    stringResource(if (current == DrawerTab.More && !Downloads.online) R.string.video_drawer_offline else R.string.video_drawer_empty),
+                    stringResource(R.string.video_drawer_empty),
                     color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 )
             }

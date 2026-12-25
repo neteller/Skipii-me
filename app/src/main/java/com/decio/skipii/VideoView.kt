@@ -824,10 +824,21 @@ fun AudioOnlyStage(
             .graphicsLayer { alpha = cover().coerceIn(0f, 1f) }
             .pointerInput(Unit) { detectTapGestures { if (!currentInteractive) currentInactiveTap() } },
     ) {
-        Box(Modifier.fillMaxSize().aspectFit(16f / 9f)) {
-            Thumbnail(state.current?.thumbnail, Modifier.fillMaxSize(), radius = 0)
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            Thumbnail(state.current?.let(Downloads::withLocalThumb)?.thumbnail, Modifier.fillMaxSize().aspectFit(16f / 9f), radius = 0)
         }
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = ramp(progress(), 0.25f, 0.85f) }.background(c.surfaceContainer))
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = ramp(progress(), 0.25f, 0.85f) }
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.48f),
+                        0.45f to Color.Black.copy(alpha = 0.30f),
+                        1f to Color.Black.copy(alpha = 0.68f),
+                    ),
+                ),
+        )
         val error = state.error
         if (error != null) {
             ErrorPanel(error, state, onCollapse = {})
@@ -842,7 +853,7 @@ fun AudioOnlyStage(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val tile = c.surfaceContainerHighest
+                    val tile = c.surfaceContainerHighest.copy(alpha = 0.86f)
                     OverlayTile(stringResource(R.string.video_audio_only_on), interactive, 36.dp, filled = true, onClick = { state.setAudioOnly(false) }) { ink ->
                         Icon(Icons.Rounded.Headphones, null, tint = ink, modifier = Modifier.size(18.dp))
                     }
@@ -877,7 +888,7 @@ fun AudioOnlyStage(
                 fun Modifier.slide(side: Int) = graphicsLayer {
                     translationX = -side * (1f - gather()) * (gap + (play + skip) / 2).toPx()
                 }
-                val tile = c.surfaceContainerHighest
+                val tile = c.surfaceContainerHighest.copy(alpha = 0.86f)
                 Box(Modifier.slide(-1)) { OverlaySeek(-1, interactive, skip, tile) { state.seekBy(-SeekStep.ms) } }
                 Box(Modifier.graphicsLayer { val k = lerpF(0.6f, 1f, gather()); scaleX = k; scaleY = k }) {
                     OverlayPlay(
@@ -899,10 +910,10 @@ fun AudioOnlyStage(
             ) {
                 var scrubPreview by remember { mutableStateOf<Long?>(null) }
                 Row(Modifier.height(34.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(formatDuration(scrubPreview ?: state.positionMs), color = c.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(formatDuration(scrubPreview ?: state.positionMs), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text(
                         " / " + formatDuration(state.durationMs),
-                        color = c.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
                     state.askSegment?.let { ask -> SkipSegmentPill(ask, enabled = interactive) { state.skipSegment(ask) } }
@@ -915,8 +926,8 @@ fun AudioOnlyStage(
                     enabled = interactive,
                     onPreview = { scrubPreview = it },
                     onSeek = { scrubPreview = null; state.seekTo(it) },
-                    track = c.surfaceContainerHighest,
-                    buffered = c.primary.copy(alpha = 0.3f),
+                    track = Color.White.copy(alpha = 0.30f),
+                    buffered = Color.White.copy(alpha = 0.52f),
                     played = c.primary,
                     trackHeight = 6.dp,
                     knob = 8.dp,
@@ -1321,8 +1332,9 @@ fun FullscreenPlayer(state: PlayerState, onExit: () -> Unit) {
             )
         }
     }
-    // A video picked from it, or the player going elsewhere: the drawer goes too.
-    LaunchedEffect(state.current?.id) { if (drawerOpen) settleDrawer(false) }
+    LaunchedEffect(state.current?.id, state.queue.isEmpty()) {
+        if (drawerOpen) settleDrawer(false)
+    }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val drawerHeight = minOf(196.dp, maxHeight * 0.56f)
         val density = LocalDensity.current
@@ -1350,8 +1362,12 @@ fun FullscreenPlayer(state: PlayerState, onExit: () -> Unit) {
                             if (exit) onExit()
                             else scope.launch { pull.animateTo(0f, if (reduced) snap() else spring(dampingRatio = 0.8f, stiffness = 500f)) }
                         },
-                        onDrawerPull = { px -> scope.launch(start = CoroutineStart.UNDISPATCHED) { drawer.snapTo((px / drawerPx).coerceIn(0f, 1f)) } },
-                        onDrawerRelease = ::settleDrawer,
+                        onDrawerPull = { px ->
+                            if (state.queue.isNotEmpty()) {
+                                scope.launch(start = CoroutineStart.UNDISPATCHED) { drawer.snapTo((px / drawerPx).coerceIn(0f, 1f)) }
+                            }
+                        },
+                        onDrawerRelease = { open -> settleDrawer(open && state.queue.isNotEmpty()) },
                     ),
                 )
                 .graphicsLayer {
@@ -1362,7 +1378,7 @@ fun FullscreenPlayer(state: PlayerState, onExit: () -> Unit) {
                 },
         )
         LevelStack(sliders)
-        if (drawerOpen || drawer.value > 0f) {
+        if (state.queue.isNotEmpty() && (drawerOpen || drawer.value > 0f)) {
             // Above the drawer: a tap on the picture closes it (and does nothing else).
             Box(
                 Modifier.fillMaxSize().pointerInput(Unit) {
