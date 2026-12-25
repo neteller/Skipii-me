@@ -411,24 +411,7 @@ fun PlayerScreen(
                         }
                     }
             }
-            if (layout == PlayerLayout.Phone) {
-                    val related = details?.related.orEmpty()
-                    if (related.isNotEmpty()) {
-                        item(key = "moreTitle") { MoreVideosHeader() }
-                        items(related, key = { "rel-" + it.id }) { video ->
-                            // Swipe right to queue, as on every list of videos (Swipe.kt).
-                            SwipeVideo(video, Modifier.padding(horizontal = 20.dp), inset = VideoRowInset, corner = VideoRowCorner) {
-                                VideoRow(video, onClick = { onOpen(video) })
-                            }
-                        }
-                    } else if (state.loading) {
-                        item(key = "loading") {
-                            Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) {
-                                CircularProgressIndicator(color = c.primary, strokeWidth = 4.dp, modifier = Modifier.size(32.dp))
-                            }
-                        }
-                    }
-            } else {
+            if (layout != PlayerLayout.Phone) {
                 inlineComments(state.comments)
             }
         }
@@ -438,53 +421,16 @@ fun PlayerScreen(
                 // Pinned: the video stays put while the details scroll beneath it.
                 VideoStage(state, morph, fold, onCollapse, onFullscreen, interactive)
                 // While collapsing the details are invisible anyway; leaving them out keeps them
-                // from catching touches meant for the mini-player.
+                // from catching taps meant for the mini-player.
                 if (!showDetails) Spacer(Modifier.weight(1f)) else DetailsList(Modifier.weight(1f))
             }
-            // Tablet (Rail 3): the video, its details and the comments in one scroll on the left;
-            // More videos always in the column on the right, so the next thing to watch never moves.
-            is PlayerLayout.Tablet -> Row(Modifier.fillMaxSize()) {
-                Column(Modifier.weight(1f)) {
-                    Spacer(Modifier.height(top + StageTopGap))
-                    VideoStage(state, morph, fold, onCollapse, onFullscreen, interactive)
-                    if (!showDetails) Spacer(Modifier.weight(1f)) else DetailsList(Modifier.weight(1f))
-                }
-                if (showDetails) {
-                    MoreVideosColumn(
-                        state, onOpen,
-                        // The bar is centred on the screen, so it stands over this column too.
-                        contentPadding = PaddingValues(top = top + 4.dp, bottom = bottomClearance + 16.dp),
-                        modifier = Modifier.width(layout.moreWidth).fillMaxHeight().then(listLook),
-                    )
-                }
-            }
-            // A tablet held upright: as the open foldable, but beside the rail and split by More videos' width.
-            is PlayerLayout.Stacked -> Column(Modifier.fillMaxSize()) {
-                Spacer(Modifier.height(top + StageTopGap))
-                VideoStage(state, morph, fold, onCollapse, onFullscreen, interactive)
-                if (!showDetails) Spacer(Modifier.weight(1f)) else Row(Modifier.weight(1f)) {
-                    DetailsList(Modifier.weight(1f))
-                    MoreVideosColumn(
-                        state, onOpen,
-                        contentPadding = PaddingValues(bottom = bottomClearance + 16.dp),
-                        modifier = Modifier.width(layout.moreWidth).fillMaxHeight().then(listLook),
-                    )
-                }
-            }
-            // Open foldable: the video across the top; under it the details and comments on the left
-            // page, More videos on the right (Derek, 2026-11-02, after trying them the other way round).
+            // Wide layouts: video, details and comments use the full width (no More videos column).
+            is PlayerLayout.Tablet,
+            is PlayerLayout.Stacked,
             is PlayerLayout.Book -> Column(Modifier.fillMaxSize()) {
                 Spacer(Modifier.height(top + StageTopGap))
                 VideoStage(state, morph, fold, onCollapse, onFullscreen, interactive)
-                if (!showDetails) Spacer(Modifier.weight(1f)) else Row(Modifier.weight(1f)) {
-                    DetailsList(Modifier.width(layout.foldX))
-                    MoreVideosColumn(
-                        state, onOpen,
-                        // The bar is centred on the screen, so it stands over this page too.
-                        contentPadding = PaddingValues(bottom = bottomClearance + 16.dp),
-                        modifier = Modifier.weight(1f).fillMaxHeight().then(listLook),
-                    )
-                }
+                if (!showDetails) Spacer(Modifier.weight(1f)) else DetailsList(Modifier.weight(1f))
             }
         }
         // The page's bottom vignette, as on the tabs: the details dissolve behind the player
@@ -514,12 +460,7 @@ fun PlayerScreen(
             // Where it rests: just under the video, over the pane with the details.
             val restTop = morph.geometry?.let { g -> with(LocalDensity.current) { g.stage.bottom.toDp() } + 10.dp } ?: panelRestTop(state)
             Box(
-                when (layout) {
-                    is PlayerLayout.Book -> Modifier.fillMaxHeight().width(layout.foldX)
-                    is PlayerLayout.Tablet -> Modifier.fillMaxSize().padding(end = layout.moreWidth)
-                    is PlayerLayout.Stacked -> Modifier.fillMaxSize().padding(end = layout.moreWidth)
-                    PlayerLayout.Phone -> Modifier.fillMaxSize()
-                }
+                Modifier.fillMaxSize()
                     .graphicsLayer {
                     val p = morph.progress.value
                     alpha = ramp(p, DetailsFadeStart)
@@ -549,48 +490,6 @@ fun PlayerScreen(
             .graphicsLayer { alpha = blackStatus() }
             .background(Color.Black),
     )
-}
-
-/**
- * Wide windows (Rail 3): More videos as a column of its own beside the details, always there. Filters
- * for the open video's channel and the rest when More videos holds both.
- */
-@Composable
-private fun MoreVideosColumn(state: PlayerState, onOpen: (VideoItem) -> Unit, contentPadding: PaddingValues, modifier: Modifier) {
-    val c = MaterialTheme.colorScheme
-    val related = state.details?.related.orEmpty()
-    val channel = state.current?.channel.orEmpty()
-    val fromChannel = remember(related, channel) { related.filter { channel.isNotBlank() && it.channel == channel } }
-    // 0 all, 1 from this channel, 2 the rest; back to all for each video.
-    var filter by remember(state.current?.id) { mutableIntStateOf(0) }
-    val shown = when (filter) {
-        1 -> fromChannel
-        2 -> related.filter { it !in fromChannel }
-        else -> related
-    }
-    LazyColumn(modifier, contentPadding = contentPadding) {
-        item(key = "title") { MoreVideosHeader() }
-        if (fromChannel.isNotEmpty() && fromChannel.size < related.size) item(key = "filters") {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterPill(stringResource(R.string.player_more_all), filter == 0) { filter = 0 }
-                FilterPill(stringResource(R.string.player_more_from, channel), filter == 1) { filter = 1 }
-                FilterPill(stringResource(R.string.player_more_related), filter == 2) { filter = 2 }
-            }
-        }
-        items(shown, key = { "more-" + it.id }) { video ->
-            SwipeVideo(video, Modifier.padding(horizontal = 16.dp), inset = VideoRowInset, corner = VideoRowCorner) {
-                VideoRow(video, onClick = { onOpen(video) })
-            }
-        }
-        if (related.isEmpty() && state.loading) item(key = "loading") {
-            Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) {
-                CircularProgressIndicator(color = c.primary, strokeWidth = 4.dp, modifier = Modifier.size(32.dp))
-            }
-        }
-    }
 }
 
 /** A filter above a list: full primary when picked, a quiet tone otherwise (no outline, no ripple). */
@@ -1103,79 +1002,6 @@ private fun MorphingMiniDetails(state: PlayerState, morph: PlayerMorph) {
  * Calm "Up Next" countdown pill in the final 8 seconds of a video when a queue item follows.
  * Never dims the video: sits quietly above the floating player bar with Play Now + Cancel.
  */
-/**
- * "More videos" with autoplay's switch on the same line (#92; a real switch since #108: the words "Autoplay on" broke onto
- * two lines on some phones). "Autoplay" + the app's usual Material switch (Settings' look); the whole pair toggles it
- * (remembered per person, Autoplay). Vertically centred on the title's text, which sits low in SectionTitle's padding.
- * On an RTL-language phone the switch sits left of the word and is mirrored, as in Settings.
- */
-@Composable
-private fun MoreVideosHeader() {
-    val c = MaterialTheme.colorScheme
-    val on = Autoplay.on
-    val label = stringResource(R.string.video_autoplay_label)
-    val rtl = rememberRtlLanguage()
-    // The toggle gets what it asks for, leaving the title its own width plus `TitleSlack` (a title's intrinsic width can come
-    // out short — Arabic wrapped at it); its word is shortened with … only if a long translation (Italian, Portuguese) won't
-    // fit a narrow phone, never below `ToggleMinShare` of the row. The title fills the rest. Never a second line.
-    androidx.compose.ui.layout.Layout(
-        content = {
-            SectionTitle(stringResource(R.string.player_more_videos))
-            AutoplayToggle(on, label, rtl, c)
-        },
-        modifier = Modifier.fillMaxWidth(),
-    ) { (title, toggle), constraints ->
-        val w = constraints.maxWidth
-        val titleWants = title.maxIntrinsicWidth(constraints.maxHeight) + TitleSlack.roundToPx()
-        val toggleMax = maxOf(w - titleWants, (w * ToggleMinShare).toInt()).coerceIn(0, w)
-        val t = toggle.measure(androidx.compose.ui.unit.Constraints(maxWidth = toggleMax))
-        val rest = (w - t.width).coerceAtLeast(0)
-        val s = title.measure(androidx.compose.ui.unit.Constraints(minWidth = rest, maxWidth = rest))
-        layout(w, maxOf(s.height, t.height)) {
-            s.place(0, 0)
-            t.place(w - t.width, 0)
-        }
-    }
-}
-
-private val TitleSlack = 24.dp
-private const val ToggleMinShare = 0.4f
-
-/** "Autoplay" + the switch; the pair toggles it. 12 dp down + 48 dp tall = centred on SectionTitle's line (22 above it, 10 below). */
-@Composable
-private fun AutoplayToggle(on: Boolean, label: String, rtl: Boolean, c: androidx.compose.material3.ColorScheme) {
-    Row(
-        Modifier
-            .padding(top = 12.dp, end = 12.dp)
-            .height(48.dp)
-            .pressable(pressedScale = 0.96f) { Autoplay.set(!on) }
-            .semantics(mergeDescendants = true) {
-                role = androidx.compose.ui.semantics.Role.Switch
-                contentDescription = label
-                toggleableState = androidx.compose.ui.state.ToggleableState(on)
-            }
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val word = @Composable { m: Modifier ->
-            Text(
-                label, color = if (on) c.onSurface else c.onSurfaceVariant, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
-                maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = m,
-            )
-        }
-        val toggle = @Composable {
-            CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-                androidx.compose.material3.Switch(
-                    checked = on, onCheckedChange = null,
-                    colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = c.primary),
-                )
-            }
-        }
-        if (rtl) { toggle(); Spacer(Modifier.width(10.dp)); word(Modifier.weight(1f, fill = false)) }
-        else { word(Modifier.weight(1f, fill = false)); Spacer(Modifier.width(10.dp)); toggle() }
-    }
-}
 
 @Composable
 private fun UpNextPill(

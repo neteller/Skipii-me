@@ -696,8 +696,8 @@ fun SkipiiApp() {
             windowLayout.foldX != null -> PlayerLayout.Book(with(density) { windowLayout.foldX.toDp() })
             // A tablet held upright (#61, Derek picked A "Stacked" in docs/design/tablet-portrait-player.html): beside
             // More videos the video was squeezed to a third of the screen, so it goes across and the panes sit under it.
-            maxHeight > maxWidth -> PlayerLayout.Stacked(moreWidth = ((maxWidth - RailWidth - railStart) * 0.42f).coerceIn(240.dp, 400.dp))
-            else -> PlayerLayout.Tablet(moreWidth = ((maxWidth - RailWidth - railStart) * 0.38f).coerceIn(300.dp, 460.dp))
+            maxHeight > maxWidth -> PlayerLayout.Stacked(moreWidth = 0.dp)
+            else -> PlayerLayout.Tablet(moreWidth = 0.dp)
         }
         // The player sits right of the rail on a tablet (the rail stays to leave by); elsewhere it takes the screen.
         val playerStart = if (playerLayout is PlayerLayout.Tablet || playerLayout is PlayerLayout.Stacked) RailWidth + railStart else 0.dp
